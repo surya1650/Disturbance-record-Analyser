@@ -38,7 +38,7 @@ right where they differ.
 `python scripts/check_architecture.py` must exit 0 — run it **directly, never
 through a pipe**, because `| tail` swallows the exit code and one commit was
 pushed with the ratchet failing for exactly that reason. Then `pytest -q`
-must pass, 229 tests, and `dranalyse stage-a --cases 10000` must still report
+must pass, and `dranalyse stage-a --cases 10000` must still report
 PASS. A build passing is not the same as a change working.
 
 ## Starting a new session

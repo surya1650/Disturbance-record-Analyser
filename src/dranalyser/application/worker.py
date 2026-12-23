@@ -8,6 +8,7 @@ from pathlib import Path
 
 from ..registry.loader import load_line
 from ..workbench.bundle import assign, open_bundle
+from ..workbench.pairing import attach_signatures
 from ..workbench.incident import analyse_bundle, default_line_files
 from ..workbench.resolve import suggest
 from ..workbench.settings import settings_by_record
@@ -97,16 +98,19 @@ class Worker:
             for f in bundle.records():
                 f.settings_source = bindings[f.name]
             if job["stage"] == "inspect" and not job["metadata"].get("auto_analyse"):
+                attach_signatures(bundle)
                 self.store.finish(job, "needs_review", bundle=dataclasses.asdict(bundle))
                 return True
             try:
                 validate_assignments(bundle, job["metadata"], self.registry)
             except ValueError as exc:
+                attach_signatures(bundle)
                 self.store.finish(job, "needs_review", bundle=dataclasses.asdict(bundle), error=str(exc))
                 return True
             for record in bundle.records():
                 if record.terminal_end:
                     record.assignment_source = 'collector manifest' if job['stage'] == 'inspect' else 'operator'
+            attach_signatures(bundle)
             # Freeze the exact registry definition used by this attempt.
             line_path = bundle.line_path
             if line_path:

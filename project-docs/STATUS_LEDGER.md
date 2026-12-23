@@ -6,6 +6,35 @@ big fix). State plainly what was done, what was run, and what is outstanding. "B
 
 ---
 
+## 2026-12-23 - Honest locations, pairing, neutral-polarity rule
+
+Built and verified on the synthetic oracle only. No field record was available in
+this environment, so 28 corpus/platform tests skipped.
+
+- **Saturation.** The old detector flagged about 54 % of healthy records and missed
+  171 of 806 badly corrupted ones. Replaced; false alarms now 0.02-0.04 %. Locations
+  affected by saturation are cross-checked against the healthy end or withheld.
+- **Intervals** contained the truth in 80.6 % of cases (44 % when saturated); now
+  94 %, and Stage-A gates on it.
+- **Pairing** (section 5.2). 300 random events per condition, 3 % VT and 1 % CT error:
+  every usable true pair accepted, 0.4 % of false pairs on the same line accepted
+  (2.3 % at near-zero load); also with line impedance 10 % wrong. A reversed CT is
+  named, not corrected. With a saturated CT, 215 of 298 true pairs fit, 75 are left
+  undetermined and 8 are wrongly rejected. Line charging is allowed for by formula
+  but is not in the oracle, so that allowance is ungraded.
+- **I-POLARITY** compared noise with noise and called healthy neutral CTs reversed.
+  It now needs real neutral current, and finds true reversals it used to miss.
+- CI workflow added; it has not run yet.
+
+**Next:** run pairing and the new saturation check over the local field corpus.
+Remaining weak spots: single-record interval coverage about 84 %; short-window
+coverage under the IEC CT model varies with the sample, 86-92 %.
+
+Stage-A 10,000 at the default seed: legacy PASS, clean p95 0.4411 %; IEC CT model
+PASS, 0.4641 %. The IEC sweep FAILED at 4,000 cases (0.5143 %): few of its cases
+are clean, and six smaller runs scatter from 0.36 to 0.51 %. CI uses 10,000. The
+0.5 % margin remains thin.
+
 ## 2026-10-24 - Noisy raw-waveform DSP and local DAT recovery
 
 Closure verified 2026-10-26. Public-parser timing/multiplier/sample-number defects

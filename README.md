@@ -25,8 +25,10 @@ out there with reasons.
 
 The [noisy DSP and timestamp-recovery study](project-docs/NOISY_DSP_VALIDATION_2026-10-24.md)
 adds guarded raw-waveform/ASCII COMTRADE evidence and blocking provenance for invalid
-DAT timing/sample numbering. Its180 incidents produce72 located/288 refused outcomes;
-all positive-noise outcomes refuse in this bounded grid. Local time recovery does
+DAT timing/sample numbering. Its 180 incidents produced 72 located / 288 refused outcomes.
+**Superseded:** the positive-noise refusals came from a CT-saturation detector that
+mistook noise for saturation. With that corrected the same grid gives 148 located /
+212 refused, largest error 0.043 km. Local time recovery does
 not authorize synchronization, and noisy-input readiness remains unestablished.
 
 | Area | State |
@@ -52,10 +54,13 @@ not authorize synchronization, and noisy-input readiness remains unestablished.
 | Reviewed stage associations, clock evidence and guarded stage E5 | implemented; bounded synthetic validation |
 | Source catalogue, source-bound registry drafts and held-out acceptance replay | implemented; field evidence still required |
 | Unmapped analog inspection with native samples | working; excluded from analytical inputs |
-| Autonomous event pairing and direct relay protocol collectors | not started |
+| Pairing of separately delivered records on electrical evidence, operator-confirmed and reversible | working; graded on synthetic data only |
+| Direct relay protocol collectors | not started |
 
-Latest numerical validation: Stage-A 10,000 PASS
-(clean located p95 0.4361%; 25/4,283 clean cases refused) and desktop/mobile browser checks. Separate stage E5 requires
+Latest numerical validation: Stage-A 10,000 PASS (clean located p95 0.4411 %,
+all located p95 0.95 %). The sweep now also gates the reported interval: it must
+contain the true position in 90 % of cases (measured 94 %), and an error over 10 %
+with no caveat may not exceed 0.1 % (measured 0). Separate stage E5 requires
 matching source-bound reviews and explicit selection at both terminal primaries;
 the main ensemble refuses supported nonstationary windows. See
 [stage-location validation](project-docs/STAGE_LOCATION_VALIDATION.md) for
@@ -118,9 +123,12 @@ thin margin, not a comfortable one** — 0.465 against 0.5, stable across seeds
 Both columns are quoted deliberately. "Clean" means no CT saturation, no weak
 infeed, moderate fault resistance and a full-cycle window; quoting only that
 figure would describe a system nobody recognises in the field. The honest
-summary is that **CT saturation is the dominant unhandled error source**:
-saturated cases average 10.7 % against 0.12 % for clean ones. It is detected
-and down-weighted, not compensated.
+summary of that baseline was that **CT saturation dominated the error**:
+saturated cases averaged 10.7 % against 0.12 % for clean ones. Saturated
+estimates are no longer published on their own: a location is given only when the
+healthy end agrees with the two-ended answer, with the interval widened to cover
+both, and is withheld otherwise. Mild saturation (2-5 % phasor error) is often
+not detected.
 
 Accuracy improves monotonically with sample rate — p95 of 0.47 % at 12
 samples per cycle against 0.31 % at 96 — which is the concrete argument for
@@ -302,7 +310,10 @@ src/dranalyser/
 │   └── pipeline.py      the whole chain over one record
 ├── faultloc/
 │   ├── estimators.py    E1-E5, pure functions of phasors and line parameters
-│   └── ensemble.py      E6 reconciliation; single- and double-ended entry point
+│   ├── ensemble.py      E6 reconciliation; single- and double-ended entry point
+│   ├── trust.py         saturation policy and interval widening
+│   ├── sensitivity.py   what instrument-class errors do to the answer
+│   └── association.py   could two records be the same fault, without clocks
 ├── registry/            line, sections, towers, settings, k0 conventions
 ├── synth/generator.py   the test oracle: two-source phase-domain fault model
 ├── ml/                  tier1 / tier2 / tier3
@@ -319,8 +330,11 @@ src/dranalyser/
   threshold has been validated.
 - Series-compensated lines are detected and **refused**, not approximated.
 - Three-terminal and tapped lines are not handled.
-- Autonomous cross-delivery pairing and direct relay protocol collectors are
-  not built. Folder/API intake, advisory comparisons, the rules engine and HTML
+- Pairing needs each record's line and end first, and cannot see a pair whose two
+  end labels are both swapped. It has not been run on field records.
+- Intervals from a single record cover the truth in about 84 % of synthetic cases,
+  not 90 %; treat a single-ended interval as optimistic.
+- Direct relay protocol collectors are not built. Folder/API intake, advisory comparisons, the rules engine and HTML
   incident reports are implemented.
 - Source catalogues do not establish event-effective settings, verified wiring,
   surveyed tower chainages or independent patrol truth. Field acceptance remains

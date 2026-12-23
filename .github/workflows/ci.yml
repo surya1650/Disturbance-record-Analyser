@@ -46,7 +46,7 @@ jobs:
       matrix:
         include:
           - {model: legacy, cases: "10000"}
-          - {model: iec, cases: "4000"}
+          - {model: iec, cases: "10000"}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

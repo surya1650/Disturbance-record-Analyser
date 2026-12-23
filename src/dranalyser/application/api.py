@@ -23,6 +23,7 @@ from .store import Conflict, Store
 from .watcher import Watcher
 from .worker import Worker, registry_entries, validate_assignments
 from .catalogue import install_catalogue
+from .pairing import install_pairing
 
 
 class Review(BaseModel):
@@ -84,6 +85,7 @@ def create_app(root="out/application", registry="data/registry", inbox=None, wor
     app.add_middleware(LimitedBody)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1', 'localhost', '[::1]', 'testserver'])
     install_catalogue(app, store.root)
+    install_pairing(app, store, registry)
     from .inspection import install_inspection
     install_inspection(app, store, registry)
 
@@ -129,7 +131,8 @@ def create_app(root="out/application", registry="data/registry", inbox=None, wor
     @app.get('/api/incidents')
     def incidents(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
                   q: str = Query('', max_length=200), state: str = ''):
-        return {'items': store.list(limit, offset, q, state), 'summary': store.summary()}
+        return {'items': store.list(limit, offset, q, state), 'summary': store.summary(),
+                'coverage': store.coverage()}
 
     @app.post('/api/intake', status_code=202)
     def upload(files: Annotated[list[UploadFile], File()], name: str = Form('Uploaded incident'),
