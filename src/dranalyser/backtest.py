@@ -23,7 +23,7 @@ from __future__ import annotations
 import os
 import traceback
 from dataclasses import dataclass, field
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from .comtrade.conformance import check
 from .comtrade.parser import read_cff, read_comtrade
@@ -208,8 +208,9 @@ class BacktestResult:
                 rows.append("  " + format(o.record_id or os.path.basename(o.path), "<26")
                             + "ERROR " + o.error[:40])
                 continue
-            f = lambda v, w=7, p=1: (format(v, str(w) + "." + str(p) + "f")
-                                     if isinstance(v, float) else format("-", ">" + str(w)))
+            def f(v, w=7, p=1):
+                return (format(v, str(w) + "." + str(p) + "f")
+                                                 if isinstance(v, float) else format("-", ">" + str(w)))
             agree = o.zone_agrees
             mark = "" if agree is None else ("  ok" if agree else "  <-- MISMATCH")
             # The classifier always names a type; on a record with no fault
@@ -319,8 +320,6 @@ def run(paths: Sequence[str], line: Optional[Line] = None,
             z2 = 0.35
             if settings is not None and settings.zone("Z2"):
                 z2 = settings.zone("Z2").t1
-            ct = line.terminals["S"].it.ct_ratio if line else 1.0
-            vt = line.terminals["S"].it.vt_ratio if line else 1.0
             feats = incident_features(
                 {"S": an}, location=loc, line=line,
                 settings={"S": settings} if settings else None, z2_time_s=z2)

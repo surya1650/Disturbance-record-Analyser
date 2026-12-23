@@ -163,7 +163,7 @@ def _fit(X: np.ndarray, y: np.ndarray, kind: str, features, seed: int = 0) -> Mo
     scores = cross_val_score(clf, X, y, cv=min(5, len(set(y.tolist()))), n_jobs=-1) \
         if len(set(y.tolist())) > 1 else np.array([float("nan")])
     clf.fit(X, y)
-    imp = dict(zip(features, clf.feature_importances_.tolist()))
+    imp = dict(zip(features, clf.feature_importances_.tolist(), strict=False))
     return Model(kind=kind, features=tuple(features), clf=clf,
                  classes=tuple(sorted(set(y.tolist()))),
                  metrics={"cv_accuracy": float(np.nanmean(scores)),
@@ -179,7 +179,7 @@ def train_fault_type(n_per_class: int = 60, seed: int = 0, progress=None) -> Mod
     rng = np.random.default_rng(seed)
     X, y = [], []
     for cls in FAULT_CLASSES:
-        for k in range(n_per_class):
+        for _k in range(n_per_class):
             rf = float(rng.uniform(0.2, 40.0)) if cls.endswith("G") or cls in ("AG", "BG", "CG") \
                 else float(rng.uniform(0.1, 5.0))
             spec = SynthSpec(

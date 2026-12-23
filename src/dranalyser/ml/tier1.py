@@ -38,7 +38,7 @@ from __future__ import annotations
 import cmath
 import math
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, Optional, Sequence
 
 import numpy as np
 
@@ -200,7 +200,7 @@ def estimate_z1_from_ground_truth(
     two confirmed events determine Z1. Needs the ground_truth table, which is
     the scarcest and most valuable data in the system.
     """
-    rows, rhs = [], []
+    rows = []
     for obs in observations:
         s = obs.terminals.get("S")
         r = obs.terminals.get("R")

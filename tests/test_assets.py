@@ -5,7 +5,6 @@ order, and ambiguity is refused rather than broken by ordering.
 """
 from __future__ import annotations
 
-import pytest
 
 from dranalyser.registry.assets import (Ambiguous, Assignment, AssetResolver,
                                         RecordFacts, norm)

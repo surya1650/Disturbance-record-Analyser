@@ -17,8 +17,8 @@ from dranalyser.faultloc.estimators import e5_unsynchronised
 from dranalyser.dsp.detect import classify_fault
 from dranalyser.dsp.pipeline import analyse
 from dranalyser.registry.model import uniform_line
-from dranalyser.stagea import CaseResult, Summary, _sample, run_case
-from dranalyser.synth.generator import SynthSpec, TerminalSpec, generate
+from dranalyser.stagea import CaseResult, Summary, _sample
+from dranalyser.synth.generator import SynthSpec, generate
 
 
 # --------------------------------------------------------------------------
@@ -151,7 +151,7 @@ def test_a_small_sweep_runs_and_lands_in_the_right_ballpark():
 def test_the_sweep_is_reproducible_for_a_given_seed():
     a = stagea.run(cases=40, workers=1, seed=3)
     b = stagea.run(cases=40, workers=1, seed=3)
-    for x, y in zip(a.results, b.results):
+    for x, y in zip(a.results, b.results, strict=False):
         assert x.seed == y.seed and x.fault == y.fault
         assert x.m_true == pytest.approx(y.m_true)
         if math.isfinite(x.err_pct) or math.isfinite(y.err_pct):

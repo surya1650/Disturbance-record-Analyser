@@ -11,7 +11,7 @@ location estimate. resample_to() is provided for that purpose only.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Dict, List, Optional
 
 import numpy as np
@@ -159,13 +159,13 @@ def analyse(
     )
 
     # Saturation is looked for strictly between the inception step and the
-    # breaker opening. Both of those are genuine discontinuities and would
-    # otherwise be read as saturation by a third-difference detector.
+    # breaker opening. Both of those are genuine discontinuities.
     spc = rec.fs / freq
     i_lo = int((inc.idx if inc else ps.valid_from) + 0.25 * spc)
     i_hi = int(np.argmin(np.abs(ps.t - win.t_end))) if win.t_end > win.t_start else ps.t.size
     i_hi = min(i_hi, ps.t.size)
-    sat = detect_saturation(rec.analog, rec.fs, freq, i_lo, max(i_hi, i_lo + 8))
+    sat = detect_saturation(rec.analog, rec.fs, freq, i_lo, i_hi,
+                            prefault_end=max(inc.idx - 2, 0) if inc else 0)
     clip = detect_clipping(rec.raw_analog or {}, rec.analog_meta)
 
     # Zero-sequence voltage sanity. A ground fault drawing real 3I0 must
@@ -199,6 +199,19 @@ def analyse(
         zero_seq_voltage=zs_ok,
         notes={"classify_idx": icls, "inception_t": inception_t},
     )
+
+
+def half_cycle_view(an: Analysed) -> Analysed:
+    """The same analysis on half-cycle phasors, for windows under one cycle.
+
+    Section 6.1: a full-cycle DFT has no support wholly inside such a window.
+    Half-cycle phasors reject even harmonics and residual DC less well.
+    """
+    rec = an.record
+    chans = {k: rec.analog[k] for k in (*PHASE_CURRENTS, *PHASE_VOLTAGES, "IN") if k in rec.analog}
+    ps = add_sequence(phasors_for(rec.t, chans, rec.fs, an.freq, tau=an.tau, half_cycle=True))
+    ref = prefault_reference(ps, an.inception.idx if an.inception else ps.valid_from + 1)
+    return replace(an, ps=ps, ref=ref)
 
 
 def resample_to(x: np.ndarray, fs_in: float, fs_out: float) -> np.ndarray:

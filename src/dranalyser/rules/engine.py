@@ -138,7 +138,7 @@ class _Eval(ast.NodeVisitor):
 
     def visit_Compare(self, node):
         left = self.visit(node.left)
-        for op, comp in zip(node.ops, node.comparators):
+        for op, comp in zip(node.ops, node.comparators, strict=False):
             right = self.visit(comp)
             if isinstance(op, ast.Is):
                 ok = left is right

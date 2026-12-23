@@ -12,19 +12,21 @@ terminal measures distance from R, so its result is mapped as m_S = 1 - m_R.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
 from ..dsp.detect import overlap_window
-from ..dsp.pipeline import Analysed
+from ..dsp.pipeline import Analysed, half_cycle_view
 from ..dsp.window_quality import window_transition
 from ..registry.model import Line, Tower, k0_from_impedances
 from .estimators import (Estimate, e1_reactance, e2_takagi, e3_modified_takagi,
                          e4_synchronised, e5_unsynchronised, loop_quantities)
 from .model_domain import scalar_model_reasons
 from .section_location import section_incident
+from .sensitivity import BASIS, input_sensitivity
+from .trust import contradiction, resolve_saturation, spread_factor
 
 SLG = ("AG", "BG", "CG")
 
@@ -49,7 +51,7 @@ class TerminalInput:
 
     @property
     def sat(self) -> bool:
-        return self.analysed.saturation.detected
+        return bool(self.analysed.saturation.detected)
 
 
 @dataclass
@@ -195,7 +197,7 @@ def _single_ended(ti: TerminalInput, line: Line, fault: str) -> List[Estimate]:
             m1.append(r1.m)
             d1 = r1.diagnostics
         r2 = e2_takagi(vl, il, il - ilp, z1)
-        if r2.ok:
+        if r2.ok and math.isfinite(r2.m):
             m2.append(r2.m)
         if fault in SLG:
             r3 = e3_modified_takagi(vl, il, i0, z1, z0, ti.zs0, zs0_far,
@@ -295,8 +297,16 @@ def _two_ended(
     e5 = e5_unsynchronised(v2s, i2s, v2r, i2r, z1)
     if e5.ok:
         e5.reason = note + "; " + (e5.reason or "")
+        moved = input_sensitivity(e5.m, *(complex(np.median(np.real(q)), np.median(np.imag(q)))
+                                          for q in (v2s, i2s, v2r, i2r)), z1)
+        if moved:
+            e5.diagnostics.update({"input_" + k: v for k, v in moved.items()})
     out.append(e5)
     return out
+
+
+def _halved(ti: TerminalInput) -> TerminalInput:
+    return replace(ti, analysed=half_cycle_view(ti.analysed))
 
 
 def _weigh(estimates: List[Estimate], terms: Dict[str, TerminalInput]) -> None:
@@ -357,6 +367,15 @@ def locate(
                                   'Nonstationary analysis window: distinct settled phasor states detected; '
                                   'no median across stages. Review separate stage windows.'])
 
+    dft_cycles = 1.0
+    if any(ti.analysed.window.mode == "half" and not ti.analysed.ps.half_cycle
+           for ti in terminals.values()):
+        terminals = {end: _halved(ti) for end, ti in terminals.items()}
+        caveats.append("under one cycle of usable fault data at an end - half-cycle phasors")
+    if any(ti.analysed.ps.half_cycle for ti in terminals.values()):
+        dft_cycles = 0.5
+    observed = min(ti.analysed.window.cycles for ti in terminals.values())
+
     estimates: List[Estimate] = []
     for end, ti in sorted(terminals.items()):
         for e in _single_ended(ti, line, fault):
@@ -387,6 +406,12 @@ def locate(
                                + " cycles - reduced accuracy")
             span_s = (ov.t_start, ov.t_end)
             span_r = (ov.t_start - shift, ov.t_end - shift)
+            observed = ov.cycles
+            if dft_cycles == 1.0 and any(
+                    len(t.analysed.ps.window_indices(*span)) < 2
+                    for t, span in ((s, span_s), (r, span_r))):
+                s, r, dft_cycles = _halved(s), _halved(r), 0.5
+                caveats.append("two-ended estimate uses half-cycle phasors")
             estimates.extend(_two_ended(s, r, line, fault, span_s, span_r))
     elif cross_country:
         pass
@@ -419,6 +444,21 @@ def locate(
                               caveats=caveats+['E5 paired constraints are ambiguous, inconsistent or insufficient; single-ended fallback '
                                               'is withheld until the two-ended evidence is resolved.'])
 
+    floor, corroborated = 0.0, None
+    saturated = [end for end, ti in sorted(terminals.items()) if ti.sat]
+    unjudged = [end for end, ti in sorted(terminals.items())
+                if ti.analysed.saturation.detected is None]
+    if unjudged:
+        caveats.append("too little fault data to judge CT saturation at " + " and ".join(unjudged))
+    if saturated:
+        corroborated, floor, notes = resolve_saturation(estimates, sorted(terminals), saturated)
+        caveats.extend(notes)
+        if corroborated is None:
+            return LocationResult(m=float('nan'), km_from_S=float('nan'), km_from_R=float('nan'),
+                                  interval_pu=(float('nan'),)*2, interval_km=(float('nan'),)*2,
+                                  method='none', mode='none', fault_type=fault, estimates=estimates,
+                                  caveats=caveats, diagnostics={'withheld': 'ct_saturation'})
+
     usable = [e for e in estimates if e.ok and e.diagnostics.get("weight", 0.0) > 0]
     if not usable:
         return LocationResult(m=float("nan"), km_from_S=float("nan"),
@@ -438,6 +478,8 @@ def locate(
     # enough to let it override everything else.
     two_ok = [e for e in usable if e.ends == "two" and e.residual < 0.05
               and e.diagnostics.get("weight", 0.0) >= best_single]
+    if corroborated is not None:
+        two_ok, usable = [], [corroborated]
     blend = two_ok if two_ok else usable
     ws = np.asarray([e.diagnostics["weight"] for e in blend])
     msv_blend = np.asarray([e.m for e in blend])
@@ -452,12 +494,15 @@ def locate(
     disagree = float(np.max(msv) - np.min(msv)) if msv.size > 1 else 0.0
     blend_spread = (float(np.max(msv_blend) - np.min(msv_blend))
                     if msv_blend.size > 1 else 0.0)
+    widen = spread_factor(observed, dft_cycles)
     if two_ok:
         # interval from the two-ended window spread; the single-ended methods
         # disagreeing by 3 % is expected and must not inflate the interval
-        half = max(abs(win[1] - win[0]) / 2.0, blend_spread / 2.0, 0.001)
+        floor, notes = contradiction(estimates, m)
+        caveats.extend(notes)
+        half = max(widen * abs(win[1] - win[0]) / 2.0, blend_spread / 2.0, floor, 0.001)
     else:
-        half = max(abs(win[1] - win[0]) / 2.0, disagree / 2.0, 0.002)
+        half = max(widen * abs(win[1] - win[0]) / 2.0, disagree / 2.0, floor, 0.002)
     lo, hi = m - half, m + half
 
     # A distance outside the protected line is a different statement from a
@@ -500,6 +545,10 @@ def locate(
         diagnostics={
             "method_disagreement_pu": disagree,
             "n_estimators": float(len(usable)),
+            "interval_widening": widen,
+            "cross_checked_end": best.diagnostics.get("terminal") if corroborated else None,
+            "input_tolerance_pu": best.diagnostics.get("input_total"),
+            "input_tolerance_basis": BASIS,
             "_km_fn": lambda x: line.m_to_km(min(max(x, 0.0), 1.0)),
         },
     )

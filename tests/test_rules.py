@@ -8,7 +8,7 @@ import os
 
 import pytest
 
-from dranalyser.rules.engine import (CATALOGUE, Rule, RuleError, apply_rules,
+from dranalyser.rules.engine import (Rule, RuleError, apply_rules,
                                      evaluate, load_rules)
 from dranalyser.rules.signals import infer_zone_operated, map_signals
 
@@ -71,7 +71,6 @@ def test_catalogue_loads_and_every_rule_parses():
 
 def test_every_catalogue_condition_evaluates_against_a_full_feature_set():
     """Guards against a rule referring to a feature that does not exist."""
-    from dranalyser.rules.features import incident_features
     from tests.helpers import synthetic_incident            # noqa: F401
 
     feats = synthetic_incident()
@@ -110,7 +109,8 @@ def test_location_rules_are_skipped_when_no_location_exists():
 
 
 def test_verdict_rolls_up_by_worst_severity():
-    mk = lambda i, s: Rule(id=i, title=i, severity=s, when="True", action="a")
+    def mk(i, s):
+        return Rule(id=i, title=i, severity=s, when="True", action="a")
     assert apply_rules({}, [mk("A", "info")]).verdict == "Correct operation"
     assert apply_rules({}, [mk("B", "investigate")]).verdict == "Correct but investigate"
     assert apply_rules({}, [mk("C", "critical"), mk("D", "info")]).verdict == \

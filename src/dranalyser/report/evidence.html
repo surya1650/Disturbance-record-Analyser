@@ -94,7 +94,7 @@
       </tr>{% endfor %}{% endfor %}</table>
     <p><b>Not recorded / unmapped:</b> {% for s in rec.signals if not s.points %}{{ s.signal }}{{ ', ' if not loop.last else '' }}{% endfor %}</p>
     <p><b>Unmapped original points:</b> {{ rec.unmapped_digital|join(', ') or 'none' }}.</p>
-    <p><b>Quality:</b> CT saturation {{ 'detected' if rec.ct_saturation else 'not detected' }};
+    <p><b>Quality:</b> CT saturation {{ 'detected' if rec.ct_saturation else ('not assessed' if rec.ct_saturation is none else 'not detected') }};
       clipped channels: {{ rec.clipped_channels|join(', ') or 'none detected' }}.</p>
     {% if rec.flags %}<ul>{% for flag in rec.flags %}<li>{{ flag }}</li>{% endfor %}</ul>{% endif %}
     {% endif %}
