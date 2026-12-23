@@ -21,7 +21,7 @@ from .core import (PhasorStream, add_sequence, phasors_for, prefault_reference,
                    track_frequency)
 from .detect import (AnalysisWindow, Inception, Saturation, classify_fault,
                      detect_clipping, detect_inception, detect_saturation,
-                     select_window)
+                     select_window, voltage_recovery)
 
 CB_OPEN_NAMES = ("CB_OPEN", "52A", "POLE_OPEN", "ANY POLE DEAD", "Any Pole Dead")
 
@@ -107,6 +107,31 @@ def _find_cb_open(rec: Record, inception_t: float) -> Optional[float]:
     return float(rec.t[i0 + n + tail[0]]) if tail.size else None
 
 
+def _load_resumed(ps: PhasorStream, ref: Dict[str, complex], t_open: float) -> bool:
+    """Load current still flows after t_open, so this breaker stayed closed.
+
+    Fault current dying away looks like an opening to the envelope test.
+    """
+    after = np.nonzero(ps.t >= t_open + 2 * ps.n_window / ps.fs)[0]
+    fault = np.nonzero(ps.t < t_open)[0]
+    before = abs(ref.get("I1", 0j))
+    if not after.size or not fault.size or not np.isfinite(before):
+        return False
+    peak = float(np.nanmax(np.abs(ps.phasors["I1"][fault])))
+    left = float(np.nanmedian(np.abs(ps.phasors["I1"][after])))
+    return before > 0.02 * peak and left > 0.5 * before
+
+
+def _ct_rating(rec: Record) -> Dict[str, float]:
+    """Primary rating per phase CT. A 1:1 ratio states no rating."""
+    out = {}
+    for name in PHASE_CURRENTS:
+        m = rec.analog_meta.get(name)
+        if m is not None and m.primary and m.secondary and m.primary > 10 * m.secondary:
+            out[name] = float(m.primary)
+    return out
+
+
 def _find_trip(rec: Record) -> Optional[float]:
     reviewed = rec.notes.get('digital_overrides', {})
     cands = [nm for nm in rec.digital if ('TRIP' in reviewed[nm] if nm in reviewed else 'TRIP' in nm.upper())]
@@ -144,7 +169,15 @@ def analyse(
     t_open = _find_cb_open(rec, inception_t)
     t_trip = _find_trip(rec)
 
-    win = select_window(inception_t, freq, t_open, t_open_remote,
+    # A recovery is a clearance by some breaker, not evidence that this one
+    # opened, so t_open keeps its meaning and only the window is shortened.
+    t_clear = voltage_recovery(ps, ref, inception_t) if inc else None
+    ends = [t for t in (t_open, t_clear) if t is not None]
+    if (t_open is not None and inc and "I1" in ps.phasors and _load_resumed(ps, ref, t_open)
+            and not any("OPEN" in d.upper() and rec.first_assert(d) == t_open for d in rec.digital)
+            and not rec.notes.get("digital_overrides")):
+        t_open = None
+    win = select_window(inception_t, freq, min(ends) if ends else None, t_open_remote,
                         float(rec.t[-1]), vt_type=vt_type)
 
     # classify at the middle of the usable window, or just after blanking
@@ -164,8 +197,9 @@ def analyse(
     i_lo = int((inc.idx if inc else ps.valid_from) + 0.25 * spc)
     i_hi = int(np.argmin(np.abs(ps.t - win.t_end))) if win.t_end > win.t_start else ps.t.size
     i_hi = min(i_hi, ps.t.size)
-    sat = detect_saturation(rec.analog, rec.fs, freq, i_lo, i_hi,
-                            prefault_end=max(inc.idx - 2, 0) if inc else 0)
+    sat = (detect_saturation(rec.analog, rec.fs, freq, i_lo, i_hi, prefault_end=max(inc.idx - 2, 0),
+                             rated=_ct_rating(rec))
+           if inc else Saturation(detected=None, reason="no fault inception was found in this record"))
     clip = detect_clipping(rec.raw_analog or {}, rec.analog_meta)
 
     # Zero-sequence voltage sanity. A ground fault drawing real 3I0 must
@@ -197,7 +231,7 @@ def analyse(
         fault_type=ftype, fault_diag=fdiag, saturation=sat, clipping=clip,
         window=win, t_open=t_open, t_trip=t_trip, tau=tau,
         zero_seq_voltage=zs_ok,
-        notes={"classify_idx": icls, "inception_t": inception_t},
+        notes={"classify_idx": icls, "inception_t": inception_t, "voltage_recovery_t": t_clear},
     )
 
 

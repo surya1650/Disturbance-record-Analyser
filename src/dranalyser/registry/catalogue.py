@@ -84,6 +84,12 @@ def column_name(index):
     return result
 
 
+def _location(source, sheet_id, title, row):
+    if 'file' in source:
+        return f"{source['file']} [{title}] row {row}"
+    return f"https://docs.google.com/spreadsheets/d/{source['spreadsheet_id']}/edit#gid={sheet_id}&range=A{row}"
+
+
 def _parse_row(source, sheet, headers, values, row_number):
     title, sid = sheet['title'], sheet['sheetId']
     cells = {key: values[i] if i < len(values) else None for i, key in enumerate(headers)}
@@ -92,7 +98,7 @@ def _parse_row(source, sheet, headers, values, row_number):
                        'row': row_number, 'headers': headers, 'values': values})
     out = {'id': f'{sid}:{row_number}:{row_hash[:12]}', 'row_hash': row_hash,
            'sheet': title, 'sheet_id': sid, 'row': row_number,
-           'url': f"https://docs.google.com/spreadsheets/d/{source['spreadsheet_id']}/edit#gid={sid}&range=A{row_number}",
+           'url': _location(source, sid, title, row_number),
            'raw': raw, 'cells': {key: f"'{title.replace(chr(39), chr(39)*2)}'!{column_name(headers.index(h)+1)}{row_number}"
                                 for key, h in FIELDS.items() if h in headers},
            'station': text(raw['station']), 'feeder': text(raw['feeder']),
@@ -154,7 +160,7 @@ def _parse_row(source, sheet, headers, values, row_number):
 
 
 def build_catalogue(snapshot):
-    if snapshot.get('schema') != 'dranalyser.google-sheet-snapshot.v1':
+    if snapshot.get('schema') not in ('dranalyser.google-sheet-snapshot.v1', 'dranalyser.workbook-snapshot.v1'):
         raise ValueError('Unsupported snapshot schema.')
     source = snapshot['source']
     if not re.fullmatch(r'[A-Za-z0-9_-]+', source.get('spreadsheet_id', '')):

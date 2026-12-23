@@ -103,7 +103,7 @@ def cmd_inspect(args) -> int:
           format(an.window.t_end * 1000, ".1f"), "ms  (" +
           format(an.window.cycles, ".2f"), "cycles,", an.window.mode + ")")
     print("    CT saturation    :", an.saturation.detected,
-          an.saturation.channels or "")
+          an.saturation.channels or "", an.saturation.reason)
     return 0
 
 

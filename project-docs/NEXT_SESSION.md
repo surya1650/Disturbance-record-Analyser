@@ -1,8 +1,8 @@
 # Next owner: start here
 
 **2026-12-23:** read the newest entry in STATUS_LEDGER.md first. It changes the
-saturation, interval and pairing behaviour described below. Next step: run both
-over the local field corpus, which has never seen this code.
+saturation, interval, timing, channel-mapping and pairing behaviour described
+below. Next step: one incident with records from both ends and a patrol result.
 
 The requested integrated application and operator-view delivery is implemented and
 reviewed. Read ../TAKEOVER.md first; it gives setup/run/public-demo/operator workflows,

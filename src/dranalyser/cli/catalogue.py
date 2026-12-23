@@ -4,14 +4,18 @@ import yaml
 
 from ..registry.catalogue_io import export_registry, import_snapshot, read_catalogue, read_json, review_template, save_new
 from ..registry.catalogue_review import source_candidate
+from ..registry.workbook import consistency
 
 
 def add_catalogue_parser(sub):
     parser = sub.add_parser('catalogue', help='stage spreadsheet evidence without changing active line definitions')
     action = parser.add_subparsers(dest='catalogue_action', required=True)
-    p = action.add_parser('import', help='import a connector-acquired JSON snapshot')
+    p = action.add_parser('import', help='import a line-data .xlsx workbook, or a connector-acquired JSON snapshot')
     p.add_argument('snapshot')
     p.add_argument('--out', required=True)
+    p = action.add_parser('check', help='compare the two ends of every line and list disagreements')
+    p.add_argument('catalogue')
+    p.add_argument('--out', required=True, help='full JSON report; keep it under out/')
     p = action.add_parser('review-template', help='write an unfilled, source-bound review form')
     p.add_argument('catalogue')
     p.add_argument('--out', required=True)
@@ -32,6 +36,10 @@ def cmd_catalogue(args):
         if args.catalogue_action == 'import':
             result = import_snapshot(args.snapshot, args.out)
             print(json.dumps({'catalogue_hash': result['catalogue_hash'], **result['catalogue']['summary']}))
+        elif args.catalogue_action == 'check':
+            report = consistency(read_catalogue(args.catalogue)['catalogue'])
+            save_new(args.out, json.dumps(report, ensure_ascii=False, indent=2)+'\n')
+            print(json.dumps({k: v if isinstance(v, int) else len(v) for k, v in report.items()}))
         elif args.catalogue_action == 'review-template':
             save_new(args.out, json.dumps(review_template(read_catalogue(args.catalogue)), indent=2)+'\n')
             print('Unfilled review template saved. Source declarations do not establish field verification.')

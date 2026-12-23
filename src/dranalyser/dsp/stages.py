@@ -47,7 +47,7 @@ def phase_stages(an):
         return out
     out['channels'] = [{'channel': k, 'source_channel': rec.analog_meta[k].raw_id if k in rec.analog_meta else k,
                         'baseline_fundamental_a': float(base[i])} for i, k in enumerate(names)]
-    if rec.blocked() or an.saturation.detected or an.clipping:
+    if rec.blocked() or an.saturation.suspect or an.clipping:
         out['quality_reasons'].append('Blocked, saturated or clipped input; stage association withheld.')
     valid = max(getattr(ps, 'valid_from', 0), first)
     runs = []

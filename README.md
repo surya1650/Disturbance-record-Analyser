@@ -208,6 +208,15 @@ Real disturbance records are **not** in this repository (see
 
 ---
 
+Line data can be read straight from a workbook (`pip install -e ".[xlsx]"`). `check`
+compares the two listings of every line and lists disagreements; it changes nothing.
+Keep both outputs under `out/`, which Git ignores.
+
+```bash
+dranalyse catalogue import lines.xlsx --out out/source-data/catalogue.json
+dranalyse catalogue check out/source-data/catalogue.json --out out/source-data/check.json
+```
+
 ## What is different from the brief, and why
 
 The brief was reviewed before implementation. Corrections carried into the

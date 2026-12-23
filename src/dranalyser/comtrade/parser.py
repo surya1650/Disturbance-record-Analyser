@@ -47,6 +47,10 @@ _PHASE_TOKENS = {
     "1": "A", "2": "B", "3": "C",
     "N": "N", "E": "N", "G": "N", "0": "N",
 }
+# Ids that open with a word, not a phase. Reading a phase off the first letter
+# made every "Current -IA/-IB/-IC" of a P14D phase C, and "REM_..." phase A.
+_DESCRIPTOR = re.compile(r"^(CURRENT|VOLTAGE|LINE|[CVP]T\d)")
+_REMOTE = re.compile(r"^REM(OTE)?[\s_\-.:]")
 
 
 def _norm(s: str) -> str:
@@ -108,7 +112,9 @@ def map_channel(raw_id: str, unit: str, ph_field: str, naming: str) -> Optional[
     else:
         return None
 
-    body = re.sub(r"^[IUV]", "", n)
+    if _REMOTE.match(raw_id.strip().upper()):
+        return None             # the far end's current is not this terminal's
+    body = "" if _DESCRIPTOR.match(n) else re.sub(r"^[IUV]", "", n)
     ph = _norm(ph_field)
     # The last token is a fallback, tried only after the whole id and the ph
     # field, so no record that maps today can change its mapping.
@@ -117,6 +123,8 @@ def map_channel(raw_id: str, unit: str, ph_field: str, naming: str) -> Optional[
             continue
         if token[:2] in ("L1", "L2", "L3"):
             return kind + _PHASE_TOKENS[token[:2]]
+        if token == "LN":
+            return kind + "N"
         c = token[:1]
         if c in _PHASE_TOKENS:
             return kind + _PHASE_TOKENS[c]
@@ -379,6 +387,12 @@ def read_cff(path: str, terminal_end: str = "", *, channel_mapping=None) -> Reco
     return _assemble(cfg, payload, path, path, terminal_end, channel_mapping)
 
 
+def _magnitude_trace(raw: np.ndarray) -> bool:
+    """A signal that never changes sign is not an AC waveform."""
+    x = raw[np.isfinite(raw)]
+    return bool(x.size and (x.min() >= 0 or x.max() <= 0) and np.abs(x).max() > 20)
+
+
 def _assemble(cfg: Cfg, dat_bytes: bytes, cfg_path: str, dat_path: str,
               terminal_end: str, channel_mapping=None) -> Record:
     from .channel_review import channel_plan
@@ -402,9 +416,13 @@ def _assemble(cfg: Cfg, dat_bytes: bytes, cfg_path: str, dat_path: str,
     meta: Dict[str, AnalogMeta] = {}
     inspection_analog, inspection_meta = {}, {}
     unmapped: List[str] = []
+    magnitudes: List[str] = []
 
     for i, ch in enumerate(cfg.analogs):
         canon = targets[i]
+        if canon and canon not in analog and not review and _magnitude_trace(cols[:, i]):
+            magnitudes.append(ch.ch_id.strip())
+            canon = None
         if canon is None or canon in analog:
             unmapped.append(ch.ch_id.strip())
             source_id = f'A{i+1}'
@@ -462,6 +480,13 @@ def _assemble(cfg: Cfg, dat_bytes: bytes, cfg_path: str, dat_path: str,
         rec.add_flag('TIME-DAT', 'block', timing['reason'])
     if not sample_numbers_valid(smp):
         rec.add_flag('TIME-SAMPLE', 'block', 'DAT sample numbers are not finite consecutive nonnegative integers; no samples repaired.')
+    if magnitudes:
+        rec.add_flag('CH-MAGNITUDE', 'info', 'relay-calculated magnitudes, not waveforms, left unmapped: '
+                     + ', '.join(magnitudes))
+    if timing['status'] == 'recovered' and 'wander' in timing['method']:
+        rec.add_flag('TIME-WANDER', 'flag', 'sampling follows system frequency: spacing is even, but the total drift '
+                     f"from a fixed rate reaches {timing['maximum_residual_s'] * 1e3:.2f} ms. Times across the "
+                     'record carry that error; phasors do not')
     for w in list(cfg.warnings or []) + twarn:
         rec.add_flag("CT-INFO", "info", w)
     if review:

@@ -14,6 +14,10 @@ Ordered by how much they unblock.
 
 ## 1. Line constants for Garividi–Maradam LINE 205 and LINE 206 (220 kV)
 
+**Update 2026-12-23:** a line-data workbook supplied Z1, Z0, length and mutual
+impedance, and both ends' rows agree. The values stay local. What remains is a
+protection engineer's review, and the mutual coupling is not modelled.
+
 **Needed:** route length, conductor type, positive-sequence Z1 (R and X per
 km), zero-sequence Z0, and the **zero-sequence mutual coupling** between the
 two circuits.
