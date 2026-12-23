@@ -51,7 +51,7 @@ class TerminalInput:
 
     @property
     def sat(self) -> bool:
-        return bool(self.analysed.saturation.detected)
+        return self.analysed.saturation.suspect
 
 
 @dataclass
@@ -447,11 +447,12 @@ def locate(
     floor, corroborated = 0.0, None
     saturated = [end for end, ti in sorted(terminals.items()) if ti.sat]
     unjudged = [end for end, ti in sorted(terminals.items())
-                if ti.analysed.saturation.detected is None]
+                if ti.analysed.saturation.detected is None and not ti.sat]
     if unjudged:
         caveats.append("too little fault data to judge CT saturation at " + " and ".join(unjudged))
     if saturated:
-        corroborated, floor, notes = resolve_saturation(estimates, sorted(terminals), saturated)
+        corroborated, floor, notes = resolve_saturation(estimates, sorted(terminals), saturated,
+                                                       [ti.analysed.saturation.reason for ti in terminals.values()])
         caveats.extend(notes)
         if corroborated is None:
             return LocationResult(m=float('nan'), km_from_S=float('nan'), km_from_R=float('nan'),

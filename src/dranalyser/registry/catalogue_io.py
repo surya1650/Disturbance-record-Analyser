@@ -6,6 +6,7 @@ import yaml
 
 from .catalogue import SCHEMA, build_catalogue, digest
 from .catalogue_review import reviewed_line
+from .workbook import workbook_snapshot
 
 
 def read_json(path):
@@ -25,7 +26,8 @@ def save_new(path, content):
 
 
 def import_snapshot(snapshot, output):
-    catalogue = build_catalogue(read_json(snapshot))
+    is_workbook = str(snapshot).lower().endswith('.xlsx')
+    catalogue = build_catalogue(workbook_snapshot(snapshot) if is_workbook else read_json(snapshot))
     envelope = {'catalogue_hash': digest(catalogue), 'catalogue': catalogue}
     save_new(output, json.dumps(envelope, ensure_ascii=False, indent=2, allow_nan=False)+'\n')
     return envelope

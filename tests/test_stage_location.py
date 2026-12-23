@@ -63,7 +63,8 @@ def test_separate_stage_estimates_match_network_truth_without_clock_alignment(fs
         assert result['m'] == pytest.approx(expected, abs=1e-8)
         assert result['km_from_S'] == pytest.approx(100*expected, abs=1e-6)
         assert result['method'] == 'E5' and not result['clock_shift_applied']
-        assert all(w['whole_record_saturation'] and not w['local_saturation'] for w in result['windows'].values())
+        # No CT model is involved here: a change of fault stage is not saturation.
+        assert all(w['whole_record_saturation'] is False and not w['local_saturation'] for w in result['windows'].values())
         for end,w in result['windows'].items():
             an=ans[end]
             ids=an.ps.window_indices(*w['window_s'])

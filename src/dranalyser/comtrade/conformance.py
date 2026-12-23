@@ -31,6 +31,7 @@ from typing import List, Optional
 
 import numpy as np
 
+from ..dsp.detect import pegged_samples
 from ..signals import PHASE_CURRENTS, PHASE_VOLTAGES, Flag, Record
 
 SQRT2 = math.sqrt(2.0)
@@ -193,9 +194,8 @@ def check(
         m = rec.analog_meta.get(c)
         if m is None:
             continue
-        x = np.asarray(raw, dtype=float)
-        n_clip = int(np.sum(x >= m.adc_max * 0.999) + np.sum(x <= m.adc_min * 0.999))
-        if n_clip >= 3:
+        n_clip = pegged_samples(raw, m.adc_min, m.adc_max)
+        if n_clip:
             add("ADC-CLIP", "flag",
                 c + " has " + str(n_clip) + " samples pegged at the converter "
                 "limit; the peak is clipped and the phasor understates it",

@@ -82,7 +82,7 @@ def signature(an: Analysed) -> Optional[Signature]:
     if any(k not in an.ps.phasors for k in ("V1", "I1", "V2", "I2")):
         return None
     out = Signature(an.fault_type, complex(an.ref.get("V1", 0j)), complex(an.ref.get("I1", 0j)),
-                    med("V1"), med("I1"), med("V2"), med("I2"), an.saturation.detected)
+                    med("V1"), med("I1"), med("V2"), med("I2"), an.saturation.suspect or an.saturation.detected)
     values = (out.v1_pre, out.i1_pre, out.v1, out.i1, out.v2, out.i2)
     if not all(math.isfinite(abs(x)) for x in values) or abs(out.v1_pre) <= 0:
         return None

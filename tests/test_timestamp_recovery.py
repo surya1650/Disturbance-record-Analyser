@@ -125,8 +125,10 @@ def test_missing_first_ascii_timing_field_is_not_a_genuine_zero(tmp_path, column
 
 
 def test_slow_timestamp_deviation_retains_untrusted_fit_for_inspection_only(tmp_path):
+    # Rate swings of 0.5 %: beyond what frequency tracking explains. Slower
+    # wander is accepted with a flag; see test_field_formats.
     k = np.arange(3000)
-    stamps = k*833.+300*np.sin(2*np.pi*k/len(k))
+    stamps = np.round(k*833.+2000*np.sin(2*np.pi*k/len(k)))
     rec = write_timing(tmp_path, stamps)
     fitted_period = np.polyfit(k, stamps*1e-6, 1)[0]
     assert rec.blocked() and rec.notes['timestamp_recovery']['status'] == 'invalid'

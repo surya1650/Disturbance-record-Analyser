@@ -66,10 +66,14 @@ def contradiction(estimates: Sequence[Estimate], m: float) -> Tuple[float, List[
 
 def resolve_saturation(
     estimates: Sequence[Estimate], ends: Sequence[str], saturated: Sequence[str],
+    reasons: Sequence[str] = (),
 ) -> Tuple[Optional[Estimate], float, List[str]]:
     """(publishable estimate or None, minimum half interval, caveats)."""
     where = " and ".join(sorted(saturated))
     lead = "CT saturation at " + where + ": "
+    unexplained = sorted({r for r in reasons if r})
+    if unexplained:
+        lead = "distorted current at " + where + " (" + "; ".join(unexplained) + "): "
     if len(ends) < 2:
         return None, 0.0, [lead + "this is the only record, so nothing independent of the "
                            "distorted current can check the distance. No location is reported; "

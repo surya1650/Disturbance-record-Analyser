@@ -20,6 +20,7 @@ name: Garividi - Maradam 1 (220 kV)
 kv: 220
 double_circuit: true
 series_compensated: false
+model_review_required: true   # typical values above; no distance until the real constants are reviewed
 aliases:
   - LINE 205
   - B205

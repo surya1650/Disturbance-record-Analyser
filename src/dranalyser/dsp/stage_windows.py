@@ -45,7 +45,7 @@ def stage_window(an, stage):
     floor = np.array([max(.2*abs(an.ref.get(n, 0j)), 1e-6) for n in NAMES])
     scatter = np.max(np.percentile(abs(values-center[:, None]), 95, axis=1)/np.maximum(abs(center), floor))
     out.update(local_saturation=sat.detected, local_clipping=clip, maximum_relative_scatter=float(scatter))
-    if sat.detected or clip:
+    if sat.suspect or clip:
         out['reason'] = 'Saturation or clipping within the selected stage interior.'
     elif scatter > POLICY['maximum_relative_phasor_scatter']:
         out['reason'] = 'Phasors are not sufficiently stationary within this stage interior.'

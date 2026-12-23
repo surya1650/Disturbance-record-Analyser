@@ -6,6 +6,37 @@ big fix). State plainly what was done, what was run, and what is outstanding. "B
 
 ---
 
+## 2026-12-23 - First run on new field records; line-data workbook import
+
+Four records from three vendors and one line-data workbook were run locally.
+None of them is committed. What they exposed, and what changed:
+
+- **Channel names.** P14D ids open with "Current -" / "Voltage -"; the phase was
+  read from the "C" of "Current", so phase A was filed as IC. `REM_...` channels
+  (the far end's current) were mapped as local. Both fixed in `map_channel`.
+- **Relay-calculated magnitudes** (a trace that never changes sign) are no longer
+  mapped as waveforms.
+- **Slow sampling drift.** Relays that follow system frequency have spacing even
+  to one timer tick, but the total drift passed the 10 % limit and the record was
+  blocked. Rate wander up to 0.2 % is now accepted with a TIME-WANDER flag, on
+  the sample index, never for clock alignment. This narrows the decision in
+  DHONE_TIMESTAMP_INVESTIGATION: its block-wise 1.8 % jumps stay refused.
+- **Clipping** now means two or more samples held at the limit. Touching full
+  scale once per peak is how some relays scale each channel.
+- **Window end.** A relay that did not trip kept healthy post-fault data in its
+  window. The first lasting voltage recovery now ends the window.
+- **Saturation.** Distortion below CT rating, or near clean load, is no longer
+  called CT saturation. It is still "suspect" and location still treats it as
+  untrusted (`Saturation.suspect`). A first version did not, and the oracle's
+  saturated-case interval coverage fell from 0.97 to 0.87.
+- `dranalyse catalogue import lines.xlsx` and `catalogue check` compare the two
+  listings of every line. Disagreements are listed, never averaged.
+- `grv-mrd-1/2.yaml` now carry `model_review_required`: their placeholder
+  length is wrong, and nothing stopped `locate` from using it.
+
+**Not proven:** no record had its opposite end or a patrol position, so no field
+location has been checked. **Next:** opposite-end records for one incident.
+
 ## 2026-12-23 - Honest locations, pairing, neutral-polarity rule
 
 Built and verified on the synthetic oracle only. No field record was available in

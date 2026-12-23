@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from dranalyser.dsp.measurements import phase_measurements, trigger_reference
+from dranalyser.dsp.saturation import Saturation
 from dranalyser.report.evidence import render_evidence
 from dranalyser.rules.evidence import point_observation, relay_evidence, terminal_evidence
 from dranalyser.signals import AnalogMeta, Record
@@ -24,7 +25,7 @@ def analysed(x=None, trigger=0.04, digital=None):
     return SimpleNamespace(record=rec, window=SimpleNamespace(t_start=.02, t_end=.1, mode="full"),
                            inception=SimpleNamespace(t_refined=.02),
                            ps=SimpleNamespace(phasors={"IA": np.full(200, 10/math.sqrt(2)+0j)}),
-                           indices=lambda: np.arange(40, 100), fault_type="AG", saturation=SimpleNamespace(detected=False),
+                           indices=lambda: np.arange(40, 100), fault_type="AG", saturation=Saturation(detected=False),
                            clipping=[])
 
 

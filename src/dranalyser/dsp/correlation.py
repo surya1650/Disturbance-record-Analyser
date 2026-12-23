@@ -26,7 +26,7 @@ def onset_profile(an):
         out['reason'] = 'detected inception unavailable'
     elif rec.fs <= 0 or rec.nrates > 1 or rec.n < 4 or not np.allclose(np.diff(rec.t), 1/rec.fs, rtol=.01, atol=1e-7):
         out['reason'] = 'multi-rate or irregular sample grid; correlation unsupported'
-    elif rec.blocked() or an.saturation.detected or an.clipping:
+    elif rec.blocked() or an.saturation.suspect or an.clipping:
         out['reason'] = 'blocked, saturated or clipped record; correlation withheld'
     elif not np.isfinite(an.freq) or an.freq <= 0:
         out['reason'] = 'invalid nominal frequency'

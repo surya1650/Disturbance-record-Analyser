@@ -190,7 +190,7 @@ def faulted_phases(kind: str) -> List[str]:
 
 
 def detect_clipping(
-    raw: Dict[str, np.ndarray], meta: Dict[str, object], tol: float = 0.999
+    raw: Dict[str, np.ndarray], meta: Dict[str, object],
 ) -> List[str]:
     """ADC clipping, which is a different defect from magnetic saturation.
 
@@ -206,12 +206,58 @@ def detect_clipping(
         hi = getattr(m, "adc_max", None)
         if lo is None or hi is None:
             continue
-        x = np.asarray(x, dtype=float)
-        n_hi = int(np.sum(x >= hi * tol))
-        n_lo = int(np.sum(x <= lo * tol))
-        if n_hi + n_lo >= 3:
+        if pegged_samples(x, lo, hi):
             out.append(name)
     return out
+
+
+def pegged_samples(x: np.ndarray, lo: float, hi: float) -> int:
+    """Samples held AT a converter limit for two or more in a row.
+
+    Merely coming near the limit proves nothing: some relays scale each
+    channel so that its own peak is full range. A clipped wave stays there.
+    """
+    x = np.asarray(x, dtype=float)
+    total = 0
+    for at in (x >= hi - 0.5, x <= lo + 0.5):
+        pair = at[1:] & at[:-1]
+        held = np.zeros(x.size, dtype=bool)
+        held[1:] |= pair
+        held[:-1] |= pair
+        total += int(held.sum())
+    return total if total >= 3 else 0
+
+
+def voltage_recovery(ps, ref: Dict[str, complex], inception_t: float) -> Optional[float]:
+    """When the first depressed phase voltage starts coming back, or None.
+
+    A relay that did not trip still sees the fault end when another breaker
+    clears it. Its own current may then take a long time to die away, so a
+    current-collapse test alone lets healthy data into the fault window.
+    """
+    first = None
+    after = np.nonzero(ps.t >= inception_t)[0]
+    for name in ("VA", "VB", "VC"):
+        pre = abs(ref.get(name, 0j))
+        if name not in ps.phasors or not after.size or not np.isfinite(pre) or pre <= 0:
+            continue
+        dip = 1.0 - np.abs(ps.phasors[name][after]) / pre
+        if not np.all(np.isfinite(dip)):
+            continue
+        low = int(np.argmax(dip))
+        if dip[low] < 0.10:
+            continue
+        # The deepest point can come late in a slowly growing fault, so look
+        # for the first lasting return after the dip was half established.
+        start = int(np.argmax(dip > 0.5 * dip[low]))
+        back = dip < 0.25 * dip[low]
+        n = ps.n_window
+        for i in range(start, back.size - n):
+            if back[i] and np.all(back[i:i + n]):
+                t = float(ps.t[after[i]]) - n / ps.fs      # trailing DFT support
+                first = t if first is None else min(first, t)
+                break
+    return first if first is not None and first > inception_t else None
 
 
 # --------------------------------------------------------------------------
