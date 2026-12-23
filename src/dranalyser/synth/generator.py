@@ -39,6 +39,7 @@ from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
+from scipy.interpolate import PchipInterpolator
 
 from ..signals import AnalogMeta, Record
 
@@ -119,6 +120,12 @@ class TerminalSpec:
     breaker_time_s: float = 0.040
     ct_saturation: bool = False
     ct_knee_pu: float = 12.0
+    # 'legacy' keeps the original per-sample knee, whose severity depends on
+    # the sampling rate. 'iec' is the excitation model in _ct_excitation.
+    ct_model: str = "legacy"
+    ct_rated_primary_a: float = 800.0
+    ct_accuracy_limit: float = 20.0
+    ct_remanence_pu: float = 0.0
     adc_bits: int = 12
     adc_full_scale_i: float = 40000.0
     adc_full_scale_v: float = 600000.0
@@ -267,6 +274,37 @@ def _ct_saturate(i: np.ndarray, fs: float, knee: float) -> np.ndarray:
     return out
 
 
+def _ct_excitation(ip: np.ndarray, t: np.ndarray, freq: float, rated: float,
+                   limit: float, remanence: float, slope: float = 15.0) -> np.ndarray:
+    """Secondary current, referred to primary, of a resistively burdened CT.
+
+    Flux per unit burden obeys dF/dt = i_s with i_s = i_p - i_e and an
+    excitation curve i_e = 0.1*sqrt(2)*limit*rated*(F/F_lim)^slope. F_lim is the peak flux
+    at the accuracy limit current, so excitation is 10 % of it there, which is
+    what an IEC 61869-2 10P accuracy limit factor means. Severity therefore
+    follows current, DC offset and remanence, not the sampling rate.
+    """
+    peak = math.sqrt(2.0) * limit * rated
+    f_lim = peak / (2.0 * math.pi * freq)
+    sub = max(1, int(math.ceil((t[1] - t[0]) * 20000.0)))
+    fine = np.linspace(t[0], t[-1], (t.size - 1) * sub + 1)
+    x = PchipInterpolator(t, ip)(fine) / peak
+    h = (fine[1] - fine[0]) * peak / f_lim
+    f, out = float(remanence), np.zeros(fine.size)
+    for k in range(fine.size):
+        # implicit Euler: the excitation knee is stiff, so solve g by Newton
+        g = f
+        for _ in range(30):
+            e = 0.1 * math.copysign(abs(g) ** slope, g)
+            step = (g - f - h * (x[k] - e)) / (1.0 + h * 0.1 * slope * abs(g) ** (slope - 1.0))
+            g -= step
+            if abs(step) < 1e-10:
+                break
+        f = g
+        out[k] = x[k] - 0.1 * math.copysign(abs(f) ** slope, f)
+    return out[::sub] * peak
+
+
 def _quantise(x: np.ndarray, bits: int, full_scale: float) -> np.ndarray:
     if bits <= 0:
         return x
@@ -350,15 +388,23 @@ def _build_record(
     analog["IN"] = analog["IA"] + analog["IB"] + analog["IC"]
     analog["VN"] = analog["VA"] + analog["VB"] + analog["VC"]
 
-    if ts.ct_saturation:
+    if ts.ct_model not in ("legacy", "iec"):
+        raise ValueError("unknown CT model " + repr(ts.ct_model))
+    if ts.ct_saturation and ts.ct_model == "iec":
+        for j, nm in enumerate(names_i):
+            sign = 1.0 if j == 0 else -1.0
+            analog[nm] = _ct_excitation(analog[nm], t, spec.freq, ts.ct_rated_primary_a,
+                                        ts.ct_accuracy_limit, sign * ts.ct_remanence_pu)
+        analog["IN"] = analog["IA"] + analog["IB"] + analog["IC"]
+    elif ts.ct_saturation:
         knee = ts.ct_knee_pu * float(np.max(np.abs(np.array([ipre[0], ipre[1], ipre[2]])))) / ts.fs
         knee = max(knee, 1e-3)
         for nm in names_i:
             analog[nm] = _ct_saturate(analog[nm], ts.fs, knee)
         analog["IN"] = analog["IA"] + analog["IB"] + analog["IC"]
 
-    for nm, fsv in list(zip(names_i + ("IN",), [ts.adc_full_scale_i] * 4)) + list(
-        zip(names_v + ("VN",), [ts.adc_full_scale_v] * 4)
+    for nm, fsv in list(zip(names_i + ("IN",), [ts.adc_full_scale_i] * 4, strict=False)) + list(
+        zip(names_v + ("VN",), [ts.adc_full_scale_v] * 4, strict=False)
     ):
         x = analog[nm]
         if ts.noise_pct > 0:

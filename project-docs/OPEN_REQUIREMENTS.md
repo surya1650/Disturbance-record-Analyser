@@ -168,5 +168,5 @@ the ensemble, the rules engine, the two-page report, ground-truth capture, the
 Stage-A acceptance sweep, vendor-neutral settings import, asset resolution,
 and the local upload workbench.
 
-The next piece of code, needing no answer from anyone, is **pairing**
-(`PROJECT_CONTEXT.md` §5.2).
+**Pairing** (`PROJECT_CONTEXT.md` §5.2) is now built as well. What it lacks is
+field evidence: run it over the local corpus, where event 15662 has both ends.

@@ -17,7 +17,7 @@ from __future__ import annotations
 import html
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Optional, Tuple
+from typing import Optional
 
 from .store import CAUSES, CONFIDENCE, Confirmation, Store
 

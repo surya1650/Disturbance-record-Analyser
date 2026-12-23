@@ -1,5 +1,10 @@
 # Noisy waveform DSP and local timestamp recovery
 
+> **Partly superseded, 2026-12-23.** "All positive-noise outcomes refuse" was
+> caused by a CT-saturation detector that false-alarmed on noise. After the fix the
+> same grid gives 148 located / 212 refused, largest error 0.043 km. Frozen
+> evidence files still describe the original run.
+
 Project level remains **advanced prototype / pre-pilot, zero accepted field
 cases**. This continuation fixes silent acceptance of invalid local acquisition
 timing and adds bounded noisy-waveform evidence. It does not establish TB854

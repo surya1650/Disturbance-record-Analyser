@@ -124,12 +124,20 @@
       <div class="muted">{{ loc.mode }}</div>
     </div>
   </div>
-  {% if loc.mode == 'single-ended' %}
+  {% if loc.diagnostics.get('cross_checked_end') %}
+  <div class="prov"><b>Healthy end only.</b> The other current transformer saturated, so the
+    distance is measured from end {{ loc.diagnostics.cross_checked_end }} and checked against
+    the two-ended result.</div>
+  {% elif loc.mode == 'single-ended' %}
   <div class="prov"><b>Single-ended.</b> Only one terminal was available, so expect
     3&ndash;15 % of line length, not 0.1&ndash;1 %. Chase the far-end record and this
     report will be re-issued.</div>
   {% endif %}
-  <p class="muted">The displayed interval is diagnostic estimator spread, not a calibrated confidence interval.</p>
+  <p class="muted">The interval covers measurement error only. It was checked on synthetic faults, not
+    field-calibrated, and excludes wrong line constants, ratios or polarity.
+    {% if loc.diagnostics.get('input_tolerance_pu') %}Input tolerances could move the location by about
+    <b>&plusmn;{{ "%.1f"|format(100 * loc.diagnostics.input_tolerance_pu) }}&nbsp;% of line reactance</b>:
+    {{ loc.diagnostics.input_tolerance_basis }}.{% endif %}</p>
   {% else %}
   <div class="prov">No fault location was produced.
     {% if loc %}{% for c in loc.caveats %}{{ c }} {% endfor %}{% endif %}</div>

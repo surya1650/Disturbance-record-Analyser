@@ -46,7 +46,7 @@ def section_incident(line, terminals, fault, caveats, cross_country=False):
     for ti in (s, r):
         an = ti.analysed
         if (ti.polarity not in (-1, 1) or an.record.blocked() or an.record.nrates > 1 or
-                an.saturation.detected or an.clipping):
+                an.saturation.detected is not False or an.clipping):
             return refuse('Blocked acquisition, invalid polarity, saturation or clipping; section incident withheld.')
         if (not math.isfinite(an.freq) or an.freq <= 0 or not math.isfinite(an.record.fs) or an.record.fs <= 0 or
                 not np.allclose(np.diff(an.record.t), 1/an.record.fs, rtol=.01, atol=1e-7) or

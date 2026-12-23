@@ -27,7 +27,7 @@ in this repo demanded them:
 from __future__ import annotations
 
 import math
-from typing import Dict, List, Optional
+from typing import List, Optional
 
 import numpy as np
 
@@ -155,12 +155,19 @@ def check(
                 "pre-fault residual does not close: |IA+IB+IC-IN| is "
                 + format(diff / ref * 100.0, ".1f") + " % of phase current",
                 residual_pct=diff / ref * 100.0)
-        elif summ < diff:
+        # Polarity needs neutral current to judge. A balanced load leaves only
+        # noise, so use the whole record, where a ground fault supplies it, and
+        # say nothing when there is too little or neither sign clearly closes.
+        total = rec.analog["IA"] + rec.analog["IB"] + rec.analog["IC"]
+        neutral = rec.analog["IN"]
+        wrong, right = _rms(total + neutral), _rms(total - neutral)
+        scale = max(_rms(rec.analog[c]) for c in ("IA", "IB", "IC"))
+        if min(_rms(total), _rms(neutral)) > 0.05 * scale and wrong < 0.5 * right:
             add("I-POLARITY", "flag",
-                "neutral CT polarity appears REVERSED: |IA+IB+IC+IN| ("
-                + format(summ, ".2f") + " A) is smaller than |IA+IB+IC-IN| ("
-                + format(diff, ".2f") + " A). Not corrected automatically.",
-                sum_rms=summ, diff_rms=diff)
+                "neutral CT polarity appears REVERSED: over the record |IA+IB+IC+IN| ("
+                + format(wrong, ".2f") + " A) is far smaller than |IA+IB+IC-IN| ("
+                + format(right, ".2f") + " A). Not corrected automatically.",
+                sum_rms=wrong, diff_rms=right)
 
     # --- phase rotation ----------------------------------------------------
     rot = _rotation(rec, pre)

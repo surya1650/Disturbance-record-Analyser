@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Dict, Sequence, Tuple
 
 import numpy as np
 
@@ -55,7 +55,7 @@ class Frame:
 
     def path(self, xs: Sequence[float], ys: Sequence[float]) -> str:
         pts = []
-        for x, y in zip(xs, ys):
+        for x, y in zip(xs, ys, strict=False):
             if not (math.isfinite(x) and math.isfinite(y)):
                 continue
             pts.append(format(self.px(x), ".1f") + "," + format(self.py(y), ".1f"))

@@ -167,6 +167,10 @@ def cmd_locate(args) -> int:
           + format(res.interval_km[1], ".3f") + " km  (m = "
           + format(res.m, ".5f") + " pu)")
     print("  method     : " + res.method)
+    tolerance = res.diagnostics.get("input_tolerance_pu")
+    if tolerance:
+        print("  if inputs are off: +/- " + format(100 * tolerance, ".1f") + " % of line reactance - "
+              + res.diagnostics["input_tolerance_basis"])
     if res.towers:
         nums = [t.number for t in res.towers]
         print("  towers     : between " + nums[0] + " and " + nums[-1]
@@ -283,13 +287,15 @@ def cmd_verdict(args) -> int:
     print("    " + format("", "<18") + format("S", ">12") + format("R", ">12"))
     for k in rows:
         sv, rv = feats.get("S_" + k), feats.get("R_" + k)
-        fmt = lambda x: ("%12.1f" % x) if isinstance(x, (int, float)) else format("-", ">12")
+        def fmt(x):
+            return ("%12.1f" % x) if isinstance(x, (int, float)) else format("-", ">12")
         print("    " + format(k, "<18") + fmt(sv) + fmt(rv))
     for k in ("fault_type", "zone_operated", "zone_expected", "i_fault_ka",
               "three_pole_trip", "ct_saturation", "zero_seq_voltage", "window_cycles"):
         sv, rv = feats.get("S_" + k), feats.get("R_" + k)
-        f2 = lambda x: format("-" if x is None else
-                              (("%12.3f" % x) if isinstance(x, float) else str(x)), ">12")
+        def f2(x):
+            return format("-" if x is None else
+                                      (("%12.3f" % x) if isinstance(x, float) else str(x)), ">12")
         print("    " + format(k, "<18") + f2(sv) + f2(rv))
 
     print(BAR)
@@ -416,7 +422,7 @@ def cmd_stage_a(args) -> int:
             sys.stderr.flush()
 
     summ = stagea.run(cases=args.cases, workers=args.workers, seed=args.seed,
-                      progress=tick)
+                      progress=tick, ct_model=args.ct_model)
     if not args.quiet:
         sys.stderr.write("\r")
     print(summ.report())

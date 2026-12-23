@@ -8,12 +8,10 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
-
-class Conflict(ValueError):
-    """A request conflicts with the current incident revision."""
+from .links import Conflict, Links
 
 
-class Store:
+class Store(Links):
     def __init__(self, root: Path):
         self.root = Path(root).resolve()
         self.root.mkdir(parents=True, exist_ok=True)
@@ -39,7 +37,7 @@ class Store:
                 CREATE TABLE IF NOT EXISTS receipts (
                     path TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, state TEXT NOT NULL,
                     message TEXT NOT NULL, updated REAL NOT NULL);
-            """)
+            """ + Links.SCHEMA)
 
     @contextmanager
     def connect(self):
@@ -77,7 +75,8 @@ class Store:
         with self.connect() as db:
             return [dict(row) for row in db.execute("""
                 SELECT i.id, i.name, i.source, i.created, r.number, r.state, r.updated,
-                       r.error, json_extract(r.metadata, '$.line_id') AS line_id
+                       r.error, json_extract(r.metadata, '$.line_id') AS line_id,
+                       (SELECT target_id FROM links WHERE source_id=i.id) AS merged_into
                 FROM incidents i JOIN revisions r ON r.incident_id=i.id
                 WHERE r.number=(SELECT MAX(number) FROM revisions WHERE incident_id=i.id)
                   AND (?='' OR instr(lower(i.name || ' ' || i.id), lower(?))>0)
@@ -100,6 +99,7 @@ class Store:
             if prior:
                 return self.decode(prior), True
             if incident_id:
+                self._not_merged(db, incident_id)
                 current = db.execute("SELECT MAX(number) FROM revisions WHERE incident_id=?",
                                      (incident_id,)).fetchone()[0]
                 if current is None:
@@ -126,6 +126,7 @@ class Store:
                              (incident_id,)).fetchone()
             if not row:
                 raise KeyError(incident_id)
+            self._not_merged(db, incident_id)
             if row["number"] != number or row["state"] != "needs_review":
                 raise Conflict("Only the latest revision awaiting review can be assigned.")
             db.execute("UPDATE revisions SET metadata=?,state='queued',stage='analyse',error='',updated=? WHERE id=?",
@@ -157,6 +158,8 @@ class Store:
                 (state, json.dumps(bundle) if bundle is not None else None,
                  json.dumps(result, allow_nan=False) if result is not None else None,
                  error, time.time(), job["id"], job["owner"])).rowcount
+            if changed and bundle is not None:
+                self._index(db, job, bundle)
             if changed:
                 db.execute("INSERT INTO activity(incident_id,revision,at,message) VALUES (?,?,?,?)",
                            (job["incident_id"], job["number"], time.time(), error or state.replace('_', ' ')))

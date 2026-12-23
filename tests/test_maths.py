@@ -5,15 +5,13 @@ from __future__ import annotations
 import cmath
 import math
 
-import numpy as np
 import pytest
 
 from dranalyser.faultloc.estimators import (e1_reactance, e2_takagi,
                                             e3_modified_takagi, e4_synchronised,
                                             e5_unsynchronised, loop_quantities,
                                             stable_quadratic)
-from dranalyser.registry.model import (k0_from_impedances, k0_from_siemens,
-                                       uniform_line)
+from dranalyser.registry.model import (k0_from_impedances, k0_from_siemens)
 from dranalyser.synth.generator import SynthSpec, _solve_phasors, phase_to_seq
 
 FAULTS = ("AG", "BG", "CG", "AB", "BC", "CA", "ABG", "BCG", "CAG", "ABC")

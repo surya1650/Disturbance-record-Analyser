@@ -125,7 +125,7 @@ class ResidualModel:
 
         # empirical-Bayes per-line shrinkage of the leftover residual
         by: Dict[str, List[float]] = {}
-        for e, r in zip(events, resid):
+        for e, r in zip(events, resid, strict=False):
             by.setdefault(e.line_id, []).append(float(r))
         means = {k: float(np.mean(v)) for k, v in by.items()}
         self.line_n = {k: len(v) for k, v in by.items()}

@@ -34,7 +34,7 @@ def standardize_channel_name(raw_name: str) -> str:
 
 
 def is_file_like(obj: Any) -> bool:
-    return hasattr(obj, "read") and callable(getattr(obj, "read"))
+    return hasattr(obj, "read") and callable(obj.read)
 
 
 def _normalize_label(raw_name: str) -> str:

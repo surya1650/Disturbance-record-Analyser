@@ -19,7 +19,7 @@ import argparse
 import sys
 from typing import List, Optional
 
-from .commands import (BAR, cmd_accuracy, cmd_backtest, cmd_capture,
+from .commands import (cmd_accuracy, cmd_backtest, cmd_capture,
                        cmd_confirm, cmd_inspect, cmd_locate, cmd_pending,
                        cmd_report, cmd_selftest, cmd_settings, cmd_stage_a,
                        cmd_template, cmd_verdict)
@@ -78,6 +78,8 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--workers", type=int, default=None, help="default: cpus - 1")
     q.add_argument("--seed", type=int, default=0)
     q.add_argument("--csv", help="write every case to this CSV")
+    q.add_argument("--ct-model", choices=("legacy", "iec"), default="legacy",
+                   help="iec: excitation-curve CT, sampled accuracy limit and remanence")
     q.add_argument("--quiet", action="store_true")
     q.set_defaults(func=cmd_stage_a)
 

@@ -73,12 +73,21 @@ def test_weak_noisy_record_without_a_stable_stage_remains_a_counted_refusal(tmp_
     assert result['stage']['reason']
 
 
-def test_noisy_refusals_retain_dsp_quality_evidence(tmp_path):
+def test_slight_noise_is_not_mistaken_for_saturation_and_still_locates(tmp_path):
+    # The former third-difference detector called this healthy CT saturated,
+    # which alone made every positive-noise case of the study refuse.
     result = evaluated(fixture_records(tmp_path, noise=.001))
+    for mode in ('main', 'stage'):
+        assert result[mode]['status'] == 'located', result[mode]
+        assert result[mode]['error_km'] < .05
+    assert all(q['saturation_detected'] is False for q in result['quality'].values())
+
+
+def test_heavy_noise_is_refused_for_instability_and_keeps_its_evidence(tmp_path):
+    result = evaluated(fixture_records(tmp_path, noise=.01))
     assert result['main']['status'] == result['stage']['status'] == 'withheld'
-    assert result['quality']['S']['saturation_detected']
-    assert result['quality']['S']['saturation_channels']
-    assert result['quality']['S']['stage_quality_reasons']
+    assert 'unstable' in result['main']['reason']
+    assert any(result['quality']['S']['stage_window_reasons'])
 
 
 @pytest.mark.parametrize('column', [0, 1])

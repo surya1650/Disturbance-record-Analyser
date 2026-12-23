@@ -3,12 +3,12 @@ from __future__ import annotations
 
 import cmath
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
-from .core import PhasorStream
+from .saturation import Saturation, detect_saturation  # noqa: F401  (step 9)
 
 GROUND_TYPES = ("AG", "BG", "CG", "ABG", "BCG", "CAG")
 PHASE_TYPES = ("AB", "BC", "CA")
@@ -32,13 +32,6 @@ class Inception:
     t: float
     t_refined: float
     confidence: float
-
-
-@dataclass
-class Saturation:
-    detected: bool
-    channels: List[str] = field(default_factory=list)
-    severity: float = 0.0
 
 
 @dataclass
@@ -194,42 +187,6 @@ def faulted_phases(kind: str) -> List[str]:
     if kind == "ABC":
         base = "ABC"
     return list(base)
-
-
-# --------------------------------------------------------------------------
-# step 9: CT saturation
-# --------------------------------------------------------------------------
-def detect_saturation(
-    currents: Dict[str, np.ndarray], fs: float, freq: float,
-    lo: int, hi: int, k: float = 6.0,
-) -> Saturation:
-    """Third-difference discontinuity detector over the fault window.
-
-    A pure sinusoid of amplitude X sampled at N per cycle has a bounded third
-    difference, X*(2*sin(pi/N))**3. Saturation puts sharp corners in the
-    waveform, which the third difference exposes far more clearly than any
-    amplitude test.
-    """
-    n = max(int(round(fs / freq)), 4)
-    bound_factor = (2.0 * math.sin(math.pi / n)) ** 3
-    hits, sev = [], 0.0
-    for name in ("IA", "IB", "IC"):
-        x = currents.get(name)
-        if x is None or hi - lo < 8:
-            continue
-        seg = np.asarray(x[lo:hi], dtype=float)
-        if seg.size < 8:
-            continue
-        d3 = seg[3:] - 3.0 * seg[2:-1] + 3.0 * seg[1:-2] - seg[:-3]
-        amp = float(np.max(np.abs(seg)))
-        if amp <= 0:
-            continue
-        expect = max(amp * bound_factor, 1e-12)
-        ratio = float(np.max(np.abs(d3))) / expect
-        if ratio > k:
-            hits.append(name)
-            sev = max(sev, ratio / k)
-    return Saturation(detected=bool(hits), channels=hits, severity=sev)
 
 
 def detect_clipping(

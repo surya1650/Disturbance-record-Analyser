@@ -1,5 +1,9 @@
 # Next owner: start here
 
+**2026-12-23:** read the newest entry in STATUS_LEDGER.md first. It changes the
+saturation, interval and pairing behaviour described below. Next step: run both
+over the local field corpus, which has never seen this code.
+
 The requested integrated application and operator-view delivery is implemented and
 reviewed. Read ../TAKEOVER.md first; it gives setup/run/public-demo/operator workflows,
 code entry points, limits and concrete next tasks. README links it.

@@ -191,15 +191,28 @@
 # Measurement and data integrity
 # ===========================================================================
 - id: MS-01
-  title: CT saturation
+  title: CT saturation at end S
   severity: investigate
-  when: "S_ct_saturation or R_ct_saturation"
+  when: "S_ct_saturation"
   message: >-
-    CT saturation detected on {S_ct_saturation_channels} at end S. The current
-    is understated and any location from that terminal reads long.
+    Current on {S_ct_saturation_channels} at end S is distorted in the way a
+    saturated CT distorts it. It is understated and is not used on its own to
+    locate the fault.
   action: >-
     Review the CT knee point against the fault duty and the connected burden.
-  evidence: [S_ct_saturation, S_ct_saturation_channels, R_ct_saturation]
+  evidence: [S_ct_saturation, S_ct_saturation_channels]
+
+- id: MS-01R
+  title: CT saturation at end R
+  severity: investigate
+  when: "R_ct_saturation"
+  message: >-
+    Current on {R_ct_saturation_channels} at end R is distorted in the way a
+    saturated CT distorts it. It is understated and is not used on its own to
+    locate the fault.
+  action: >-
+    Review the CT knee point against the fault duty and the connected burden.
+  evidence: [R_ct_saturation, R_ct_saturation_channels]
 
 - id: MS-02
   title: VT supervision operated

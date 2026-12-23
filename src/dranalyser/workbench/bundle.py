@@ -95,6 +95,8 @@ class BundleFile:
     suggested_confidence: float = 0.0
     suggested_reason: str = ""
     suggested_evidence: List[str] = field(default_factory=list)
+    # Electrical fingerprint for pairing, see workbench/pairing.py.
+    signature: Dict[str, object] = field(default_factory=dict)
 
     @property
     def usable(self) -> bool:

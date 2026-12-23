@@ -12,7 +12,6 @@ import os
 
 import pytest
 
-from dranalyser.registry.settings_io import load_settings
 from dranalyser.registry.settings_io.rio import RioError, parse_rio, read_rio
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

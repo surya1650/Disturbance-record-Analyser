@@ -189,8 +189,14 @@ Optional root-level `intake.json` declares authoritative assignments:
 Paths must match the exported paths relative to the event root. Set
 `auto_analyse` only when assignments are authoritative. Missing/invalid
 assignments wait for operator review. Include `incident_id` to attach a late
-delivery to an existing incident. The collector or operator declares which
-records belong together; autonomous electrical event pairing is not implemented.
+delivery to an existing incident.
+
+Records delivered separately are compared once each has a line and an end. An
+incident page then shows the others that fit the same fault, with the evidence.
+Nothing is combined until an operator chooses **Pair with this incident**, which
+adds the files as a new revision for review; **Separate** undoes it. When more
+than one grouping fits, all are shown and none is preferred. API:
+`GET/POST /api/incidents/{id}/pairing`, `DELETE /api/incidents/{id}/pairing/{source}`.
 `protection_system` is optional and defaults to unknown. Allowed values are
 `unknown`, `Main-1`, `Main-2` and `other`.
 

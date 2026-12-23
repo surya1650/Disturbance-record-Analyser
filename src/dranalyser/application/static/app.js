@@ -26,9 +26,9 @@ async function overview() {
     ['Total incidents', total, 'Across all intake sources'],
     ['Needs review', (counts.needs_review || 0) + (counts.attention || 0), 'Assignments or evidence to check'],
     ['In progress', (counts.queued || 0) + (counts.running || 0), 'Queued and processing'],
-    ['Completed', counts.completed || 0, 'Analysis reports available']
+    ['Completed', counts.completed || 0, `Two-ended: ${result.coverage.two_ended} of ${result.coverage.analysed} analysed`]
   ].map(([title,value,hint], i) => `<div class="metric ${i===3?'accent':''}"><div class="metric-label">${title}<span>${['▤','◷','↻','✓'][i]}</span></div><div class="metric-number">${value}</div><small>${hint}</small></div>`).join('');
-  $('incident-list').innerHTML = result.items.length ? `<table><thead><tr><th>Incident</th><th>Source</th><th>Status</th><th>Updated</th><th></th></tr></thead><tbody>${result.items.map(row => `<tr><td><a href="#incident/${row.id}"><strong>${escapeHtml(row.name)}</strong></a><small>${escapeHtml(row.line_id || 'Line pending')} · Revision ${row.number}</small></td><td>${escapeHtml(row.source)}</td><td>${badge(row.state)}</td><td>${date(row.updated)}</td><td><a href="#incident/${row.id}" aria-label="Open ${escapeHtml(row.name)}">View →</a></td></tr>`).join('')}</tbody></table>` : `<div class="empty"><strong>${total?'No matching incidents':'Your workspace is ready'}</strong>${total?'Try another name or status filter.':'Upload your first set of relay records, or connect a collector to get started.'}</div>`;
+  $('incident-list').innerHTML = result.items.length ? `<table><thead><tr><th>Incident</th><th>Source</th><th>Status</th><th>Updated</th><th></th></tr></thead><tbody>${result.items.map(row => `<tr><td><a href="#incident/${row.id}"><strong>${escapeHtml(row.name)}</strong></a><small>${row.merged_into?'Paired into another incident':escapeHtml(row.line_id || 'Line pending')} · Revision ${row.number}</small></td><td>${escapeHtml(row.source)}</td><td>${badge(row.state)}</td><td>${date(row.updated)}</td><td><a href="#incident/${row.id}" aria-label="Open ${escapeHtml(row.name)}">View →</a></td></tr>`).join('')}</tbody></table>` : `<div class="empty"><strong>${total?'No matching incidents':'Your workspace is ready'}</strong>${total?'Try another name or status filter.':'Upload your first set of relay records, or connect a collector to get started.'}</div>`;
   $('prev').disabled = page === 0;
   $('next').disabled = result.items.length < 20;
   $('page-label').textContent = `Page ${page+1}`;
@@ -103,6 +103,7 @@ async function detail(id, revision = '') {
   let body = `<div class="detail-top"><a href="#overview">← All incidents</a><span class="muted">/ Revision ${row.number}</span>${badge(row.state)}</div><div class="page-title"><div><div class="eyebrow">INCIDENT ${id.slice(0,8).toUpperCase()}</div><h1>${escapeHtml(row.name)}</h1><p>${escapeHtml(row.source)} intake · ${date(row.created)} · ${row.files.length} files</p></div><div class="detail-actions"><a class="button" href="#upload/${id}">＋ Attach late records</a>${result?.report_path?`<a class="button primary" href="/api/incidents/${id}/report?revision=${row.number}&download=true">Download report</a>`:''}</div></div>`;
   if (row.error) body += `<div class="hint">${escapeHtml(row.error)}</div>`;
   if (['queued','running'].includes(row.state)) body += '<div class="panel busy"><span class="spinner"></span><h2>Processing this incident</h2><p>You can leave this page. The job and its results stay in the workspace.</p></div>';
+  body += '<div id="pairing-panel"></div>';
   body += inspectionPanel(row);
   if (row.state==='needs_review') body += `<details class="panel detail-section"><summary>Optional operational study · assignments and input review</summary><p>Independent source analysis and reports are available above. Use this section for an operational study with its additional method inputs.</p>${assignmentForm(row)}</details>`;
   if (row.state==='failed') body += '<div class="panel detail-section"><h2>Processing could not finish</h2><p>The files are retained. Review the error above, then retry the job.</p><button id="retry-job" class="button">Retry processing</button></div>';
@@ -121,6 +122,7 @@ async function detail(id, revision = '') {
   body += `<div class="bottom-grid"><div class="panel detail-section"><h2>Report revisions</h2><ul class="activity">${row.revisions.map(r=>`<li><a href="#incident/${id}/${r.number}">Revision ${r.number}</a> ${badge(r.state)}<small>${date(r.created)}</small></li>`).join('')}</ul></div><div class="panel detail-section"><h2>Activity</h2><ul class="activity">${row.activity.map(a=>`<li>${escapeHtml(a.message)}<small>${date(a.at)} · Revision ${a.revision}</small></li>`).join('')}</ul></div></div>`;
   $('detail-content').innerHTML=body;
   mountInspection(row);
+  if (row.number === row.revisions[0].number) mountPairing(row).catch(error => notice(error.message));
   if (result) bindNavigation(row);
   if (['completed','attention','failed'].includes(row.state)) {
     const button=document.createElement('button');

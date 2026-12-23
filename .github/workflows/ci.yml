@@ -1,0 +1,56 @@
+name: gates
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  # One BLAS thread per process: the sweeps already use every core.
+  OPENBLAS_NUM_THREADS: "1"
+jobs:
+  tests:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, python: "3.11"}
+          - {os: ubuntu-latest, python: "3.13"}
+          - {os: windows-latest, python: "3.12"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python -m pip install -e ".[app,dev]"
+      - run: python scripts/check_architecture.py --self-test
+      - run: python scripts/check_architecture.py
+      - run: python -m ruff check .
+      # Private vendor records are never committed, so corpus tests skip here.
+      - run: python -m pytest -q -rs
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {model: legacy, cases: "10000"}
+          - {model: iec, cases: "10000"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e .
+      - run: dranalyse stage-a --quiet --cases ${{ matrix.cases }} --ct-model ${{ matrix.model }}

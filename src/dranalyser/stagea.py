@@ -26,7 +26,7 @@ import math
 import os
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass, field
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence
 
 import numpy as np
 
@@ -49,6 +49,11 @@ CLAIMED = {
     "three_phase": 1.5,
     "short_window": 4.0,
 }
+
+# A location is only as useful as its interval is honest. Both are gates.
+MIN_COVERAGE = 0.90
+GROSS_PCT = 10.0
+MAX_SILENT_GROSS = 0.001
 
 
 @dataclass
@@ -73,6 +78,8 @@ class CaseResult:
     e5_err_pct: float = float("nan")
     single_err_pct: float = float("nan")
     impossible_unflagged: bool = False
+    half_pct: float = float("nan")
+    caveated: bool = False
     reason: str = ""
 
     # ---- condition buckets ----------------------------------------------
@@ -91,6 +98,15 @@ class CaseResult:
     @property
     def short_window(self) -> bool:
         return self.window_cycles < 1.0
+
+    @property
+    def covered(self) -> bool:
+        return self.err_pct <= self.half_pct
+
+    @property
+    def silent_gross(self) -> bool:
+        """Badly wrong, outside its own interval, and nothing said so."""
+        return self.ok and self.err_pct > GROSS_PCT and not self.covered and not self.caveated
 
     @property
     def clean(self) -> bool:
@@ -155,6 +171,10 @@ def run_case(p: Dict[str, Any]) -> CaseResult:
                        noise_pct=p["noise_pct"], sample_phase=0.37,
                        clock_offset_s=p["clock_offset"]),
     )
+    for t in (spec.S, spec.R):
+        t.ct_model = p.get("ct_model", "legacy")
+        t.ct_accuracy_limit = p.get("ct_accuracy_limit", t.ct_accuracy_limit)
+        t.ct_remanence_pu = p.get("ct_remanence", t.ct_remanence_pu)
     res = CaseResult(
         seed=p["seed"], m_true=p["m"], fault=p["fault"], rf=p["rf"],
         sir_s=p["sir_s"], sir_r=p["sir_r"], inception_deg=p["inception_deg"],
@@ -177,6 +197,8 @@ def run_case(p: Dict[str, Any]) -> CaseResult:
         if loc.ok:
             res.m_est = loc.m
             res.err_pct = abs(loc.m - p["m"]) * 100.0
+            res.half_pct = (loc.interval_pu[1] - loc.interval_pu[0]) * 50.0
+            res.caveated = bool(loc.caveats)
             # an m outside the line must always arrive with a caveat
             outside = not (-0.02 <= loc.m <= 1.02)
             res.impossible_unflagged = bool(outside and not loc.caveats)
@@ -220,7 +242,17 @@ class Summary:
     def passed(self) -> bool:
         s = self.stats(self.subset("clean"))
         no_silent = not any(r.impossible_unflagged for r in self.results if r.ok)
-        return bool(s.get("n") and s["p95"] < 0.5 and no_silent)
+        return bool(s.get("n") and s["p95"] < 0.5 and no_silent
+                    and not self.coverage() < MIN_COVERAGE
+                    and self.silent_gross_rate() <= MAX_SILENT_GROSS)
+
+    def coverage(self, name: str = "all") -> float:
+        rows = [r for r in self.subset(name) if math.isfinite(r.half_pct)]
+        return sum(r.covered for r in rows) / len(rows) if rows else float("nan")
+
+    def silent_gross_rate(self) -> float:
+        rows = self.subset("all")
+        return sum(r.silent_gross for r in rows) / len(rows) if rows else 0.0
 
     def report(self) -> str:
         bar = "=" * 78
@@ -296,6 +328,14 @@ class Summary:
         rows.append("")
         rows.append("  impossible m returned without a caveat: " + str(len(silent))
                     + (" -- FAIL" if silent else ""))
+        rows.append("")
+        rows.append("INTERVAL HONESTY  share of cases whose reported interval contains the truth")
+        for name in ("clean", "all", "weak_infeed", "short_window", "saturated"):
+            rows.append("  " + format(name, "<16") + format(self.coverage(name), "7.3f"))
+        rows.append("  required overall " + format(MIN_COVERAGE, ".2f")
+                    + "; errors over " + format(GROSS_PCT, ".0f") + " % outside their interval "
+                    "and without a caveat: " + format(100.0 * self.silent_gross_rate(), ".3f")
+                    + " % (limit " + format(100.0 * MAX_SILENT_GROSS, ".1f") + " %)")
         s = self.stats(self.subset("clean"))
         rows.append("")
         rows.append("STAGE-A CRITERION  two-ended error < 0.5 % of line in 95 % of "
@@ -315,15 +355,22 @@ class Summary:
         with open(path, "w", newline="", encoding="utf-8") as fh:
             w = csv.DictWriter(fh, fieldnames=list(rows[0]) + extra)
             w.writeheader()
-            for r, obj in zip(rows, self.results):
+            for r, obj in zip(rows, self.results, strict=False):
                 r.update({k: getattr(obj, k) for k in extra})
                 w.writerow(r)
 
 
 def run(cases: int = 10000, workers: Optional[int] = None, seed: int = 0,
-        progress=None) -> Summary:
+        progress=None, ct_model: str = "legacy") -> Summary:
     rng = np.random.default_rng(seed)
     params = [_sample(rng, seed * 1000003 + i) for i in range(cases)]
+    if ct_model != "legacy":
+        # separate stream: the incidents stay identical between CT models
+        ct = np.random.default_rng([seed, 61869])
+        for p in params:
+            p.update(ct_model=ct_model, ct_accuracy_limit=float(ct.uniform(4.0, 25.0)),
+                     ct_remanence=float(ct.uniform(0.0, 0.8)),
+                     sat_s=bool(ct.random() < 0.35), sat_r=bool(ct.random() < 0.35))
     workers = workers if workers is not None else max((os.cpu_count() or 2) - 1, 1)
     out: List[CaseResult] = []
     if workers <= 1:
